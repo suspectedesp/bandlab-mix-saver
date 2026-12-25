@@ -10,6 +10,8 @@ Presets:
         presets/mine       your BandLab presets: open "My Presets" in the Studio to save them
         presets/chains     effect chains found in your saved projects
         presets/mastering  mastering settings found in your saved projects
+Categories:
+        categories.json    your own categories, edit it and run --offline
 """
 import argparse
 import hashlib
@@ -34,6 +36,12 @@ DEFAULT_COUNT = 10
 PAUSE_MS = 3000
 BREAK_EVERY = 50
 BREAK_MS = 60_000
+# A category is a list of words to find in the project name, or a rule with any of
+# "name" (words), "bpm" ([from, to]) and "key" (keys). All parts of a rule must match.
+STARTER_CATEGORIES = {
+    "Beats": ["beat", "instrumental"],
+    "Ideas": ["idea", "demo", "test"],
+}
 
 EFFECT_NAMES = {
     "tremolo": "Tremolo",
@@ -132,6 +140,8 @@ def iter_revisions(data):
 def load_revisions():
     latest = {}
     for file in sorted(FOLDER.glob("*.json")) + sorted((FOLDER / "projects").glob("*.json")):
+        if file.name == "categories.json":
+            continue
         try:
             found = list(iter_revisions(json.loads(file.read_text(encoding="utf-8-sig"))))
         except (OSError, ValueError) as error:
@@ -295,7 +305,41 @@ def track_html(track):
             + f"</div>{autopitch_html(track.get('autoPitch'))}{automation}{chain}{pads_html(track)}{regions_html(track)}</section>")
 
 
-def project_html(rev):
+def load_categories():
+    target = FOLDER / "categories.json"
+    if not target.exists():
+        target.write_text(json.dumps(STARTER_CATEGORIES, indent=2), encoding="utf-8")
+    try:
+        rules = json.loads(target.read_text(encoding="utf-8-sig"))
+        if not isinstance(rules, dict):
+            raise ValueError("it must be a list of names with rules, inside { }")
+    except (OSError, ValueError) as error:
+        print(f"categories.json ignored: {error}")
+        return {}
+    return rules
+
+
+def as_list(value):
+    return value if isinstance(value, list) else [value]
+
+
+def matches_rule(rule, name, bpm, key):
+    if not isinstance(rule, dict):
+        rule = {"name": rule}
+    checks = []
+    if "name" in rule:
+        checks.append(any(str(w).lower() in name.lower() for w in as_list(rule["name"]) if w))
+    if "bpm" in rule:
+        limits = rule["bpm"]
+        checks.append(isinstance(bpm, (int, float)) and isinstance(limits, list) and len(limits) == 2
+                      and all(isinstance(v, (int, float)) for v in limits)
+                      and limits[0] <= bpm <= limits[1])
+    if "key" in rule:
+        checks.append(str(key).lower() in [str(k).lower() for k in as_list(rule["key"])])
+    return bool(checks) and all(checks)
+
+
+def project_html(rev, rules):
     name = rev["song"].get("name") or "Untitled"
     metronome = rev.get("metronome") or {}
     mastering = rev.get("mastering")
@@ -320,10 +364,15 @@ def project_html(rev):
         f"<p class='muted'>Bus {esc(a.get('id'))}: {esc(a.get('preset'))}, "
         f"return {esc(fmt(a.get('returnLevel')))}</p>" for a in rev.get("auxChannels") or [])
     tracks = "".join(track_html(t) for t in sorted(rev["tracks"], key=lambda t: t.get("order", 0)))
-    return (f'<details class="project" data-name="{esc(name.lower())}">'
+    bpm, key = metronome.get("bpm"), rev.get("key") or ""
+    categories = [c for c, rule in rules.items() if matches_rule(rule, name, bpm, key)]
+    tags = "".join(f"<em>{esc(c)}</em>" for c in categories)
+    return (f'<details class="project song" data-name="{esc(name.lower())}" '
+            f'data-bpm="{esc(bpm if isinstance(bpm, (int, float)) else "")}" data-key="{esc(key)}" '
+            f'data-categories="{esc(json.dumps(categories))}">'
             f'<summary><strong>{esc(name)}</strong><span class="muted">'
             f'{esc(metronome.get("bpm", "?"))} BPM · {esc(rev.get("key") or "?")} · '
-            f'{len(rev["tracks"])} tracks</span></summary><p>{line}</p>{player}{buses}{tracks}</details>')
+            f'{len(rev["tracks"])} tracks</span>{tags}</summary><p>{line}</p>{player}{buses}{tracks}</details>')
 
 
 def safe_name(name):
@@ -419,7 +468,8 @@ PAGE = """<!doctype html>
 <title>My BandLab Mixes</title>
 <style>
 body{font:15px/1.45 system-ui,sans-serif;background:#141416;color:#eee;max-width:860px;margin:auto;padding:16px}
-input{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #444;background:#1f1f23;color:#eee;font:inherit}
+input,select{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #444;background:#1f1f23;color:#eee;font:inherit}
+.filters{display:flex;flex-wrap:wrap;gap:8px}.filters>*{flex:1 1 140px;width:auto}
 .project{margin:12px 0;background:#1c1c20;border-radius:10px;padding:10px 14px}
 summary{cursor:pointer}.project>summary span{margin-left:10px}
 .track{border-left:5px solid;background:#242429;border-radius:6px;padding:8px 14px;margin:12px 0}
@@ -442,18 +492,52 @@ audio{width:100%}
 table{border-collapse:collapse;font-size:13px}td,th{padding:3px 12px 3px 0;text-align:left}
 </style></head><body>
 <h1>My BandLab Mixes</h1>
-<input id="search" type="search" placeholder="Search projects and presets …">
-<p class="muted">@@COUNT@@ project(s)</p>
+<input id="search" type="search" placeholder="Search projects and presets by name …">
+<p class="muted" id="count">@@COUNT@@ project(s)</p>
 @@PRESETS@@
 <h2>Projects</h2>
+<div class="filters">
+<input id="min" type="number" min="0" placeholder="BPM from" aria-label="Lowest BPM">
+<input id="max" type="number" min="0" placeholder="BPM to" aria-label="Highest BPM">
+<select id="key" aria-label="Key"><option value="">All keys</option></select>
+<select id="category" aria-label="Category"><option value="">All categories</option></select>
+</div>
 @@PROJECTS@@
 <script>
-document.getElementById('search').addEventListener('input', function () {
-  var q = this.value.toLowerCase();
-  document.querySelectorAll('.project').forEach(function (p) {
-    p.hidden = p.dataset.name.indexOf(q) === -1;
+var search = document.getElementById('search');
+var min = document.getElementById('min');
+var max = document.getElementById('max');
+var keys = document.getElementById('key');
+var category = document.getElementById('category');
+var songs = Array.from(document.querySelectorAll('.song'));
+function fill(select, values) {
+  Array.from(new Set(values.filter(Boolean))).sort().forEach(function (v) {
+    select.add(new Option(v, v));
   });
-});
+  select.hidden = select.options.length === 1;
+}
+fill(keys, songs.map(function (p) { return p.dataset.key; }));
+fill(category, songs.flatMap(function (p) { return JSON.parse(p.dataset.categories); }));
+function update() {
+  var q = search.value.toLowerCase();
+  var shown = 0;
+  document.querySelectorAll('.project').forEach(function (p) {
+    var ok = p.dataset.name.indexOf(q) !== -1;
+    if (p.classList.contains('song')) {
+      var bpm = p.dataset.bpm;
+      ok = ok && (min.value === '' || (bpm !== '' && Number(bpm) >= Number(min.value)))
+        && (max.value === '' || (bpm !== '' && Number(bpm) <= Number(max.value)))
+        && (!keys.value || p.dataset.key === keys.value)
+        && (!category.value || JSON.parse(p.dataset.categories).indexOf(category.value) !== -1);
+      if (ok) shown++;
+    }
+    p.hidden = !ok;
+  });
+  document.getElementById('count').textContent = shown === songs.length
+    ? songs.length + ' project(s)' : shown + ' of ' + songs.length + ' project(s)';
+}
+[search, min, max, keys, category].forEach(function (f) { f.addEventListener('input', update); });
+update();
 var all = document.querySelectorAll('.project');
 if (all.length === 1) all[0].open = true;
 </script></body></html>
@@ -463,9 +547,10 @@ if (all.length === 1) all[0].open = true;
 def build_overview():
     revisions = load_revisions()
     collect_from_projects(revisions)
+    rules = load_categories()
     page = PAGE.replace("@@COUNT@@", str(len(revisions)))
     page = page.replace("@@PRESETS@@", presets_html())
-    page = page.replace("@@PROJECTS@@", "".join(project_html(r) for r in revisions))
+    page = page.replace("@@PROJECTS@@", "".join(project_html(r, rules) for r in revisions))
     target = FOLDER / "overview.html"
     target.write_text(page, encoding="utf-8")
     return target
