@@ -182,7 +182,6 @@ cython_debug/
 
 
 # Ain't uploading files from debugging
-*.html
-*.json
 /browser-profile
 /mixdowns
+/output/

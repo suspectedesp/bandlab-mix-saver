@@ -8,6 +8,8 @@ from pathlib import Path
 
 
 FOLDER = Path(__file__).resolve().parent.parent
+OUTPUT = FOLDER / "output"
+GENERATED = ("browser-profile", "projects", "presets", "mixdowns", "sync-state.json", "overview.html")
 SITE = "https://www.bandlab.com"
 API = SITE + "/api/v1.3"
 MIXDOWN_HOST = "static.bandlab.com"
@@ -99,9 +101,28 @@ def iter_revisions(data):
             yield from iter_revisions(data["data"])
 
 
+def move(old, new):
+    if not new.exists():
+        new.parent.mkdir(parents=True, exist_ok=True)
+        old.rename(new)
+    elif old.is_dir() and new.is_dir() and old.name != "browser-profile":
+        for child in list(old.iterdir()):
+            move(child, new / child.name)
+        if not any(old.iterdir()):
+            old.rmdir()
+    else:
+        print(f"Not moved, already in output: {old.relative_to(FOLDER)}")
+
+
+def move_to_output():
+    for name in GENERATED:
+        if (FOLDER / name).exists():
+            move(FOLDER / name, OUTPUT / name)
+
+
 def load_revisions():
     latest = {}
-    for file in sorted(FOLDER.glob("*.json")) + sorted((FOLDER / "projects").glob("*.json")):
+    for file in sorted(FOLDER.glob("*.json")) + sorted((OUTPUT / "projects").glob("*.json")):
         if file.name == "categories.json":
             continue
         try:

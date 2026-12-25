@@ -6,10 +6,12 @@ Commands:
         python main.py --all       download all projects without asking
         python main.py --passive   only save projects you open
         python main.py --offline   only rebuild the overview from saved files
+Output:
+        output/            everything the tool creates, including the private browser profile
 Presets:
-        presets/mine       your BandLab presets: open "My Presets" in the Studio to save them
-        presets/chains     effect chains found in your saved projects
-        presets/mastering  mastering settings found in your saved projects
+        output/presets/mine       your BandLab presets: open "My Presets" in the Studio to save them
+        output/presets/chains     effect chains found in your saved projects
+        output/presets/mastering  mastering settings found in your saved projects
 Categories:
         categories.json    your own categories, edit it and run --offline
 Code:
@@ -24,7 +26,7 @@ import argparse
 import tkinter as tk
 import webbrowser
 
-from core.common import FOLDER, SITE
+from core.common import OUTPUT, SITE, move_to_output
 from core.overview import build_overview
 from core.sync import Collector, Popup, Session, Stopped
 
@@ -83,6 +85,11 @@ def main():
     if args.count is not None and args.count < 1:
         parser.error("--count must be at least 1")
 
+    try:
+        move_to_output()
+    except OSError as error:
+        raise SystemExit(f"Could not move your old files into output/. Close Firefox and try again.\n{error}")
+
     overview = build_overview()
     print("Overview:", overview)
     if args.offline:
@@ -97,7 +104,7 @@ def main():
     try:
         with sync_playwright() as p:
             context = p.firefox.launch_persistent_context(
-                str(FOLDER / "browser-profile"), headless=False,
+                str(OUTPUT / "browser-profile"), headless=False,
                 no_viewport=True, service_workers="block")
             watch(Session(context, Collector(), popup, Error), args)
             context.close()

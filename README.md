@@ -19,10 +19,24 @@ Either double click main.py or run the following command inside the folder: `pyt
 
 If you don't want to use the selection you can already include your selection inside of the command:
 
-- `python bandlab_mix_viewer.py --count 100` | Saves the 100 latest projects.
-- `python bandlab_mix_viewer.py --all` | Saves all available projects.
-- `python bandlab_mix_viewer.py --passive` | Only saves projects you open in Firefox.
-- `python bandlab_mix_viewer.py --offline` | Rebuilds the HTML overview using previously saved files.
+- `python main.py --count 100` | Saves the 100 latest projects.
+- `python main.py --all` | Saves all available projects.
+- `python main.py --passive` | Only saves projects you open in Firefox.
+- `python main.py --offline` | Rebuilds the HTML overview using previously saved files.
+
+## Output folder
+Everything the tool creates is stored in `output/`:
+
+- `output/overview.html` | The overview. Keep it next to `mixdowns/` so the audio players work.
+- `output/projects/` | Saved project data.
+- `output/mixdowns/` | Downloaded audio.
+- `output/presets/` | Your presets, effect chains and mastering settings.
+- `output/sync-state.json` | Remembers what was already downloaded.
+- `output/browser-profile/` | Your private Firefox login session.
+
+If you used an older version, these files are moved into `output/` automatically on the next start. Nothing is overwritten. Close the tool's Firefox window first.
+
+`categories.json` stays in the main folder, because you edit it yourself.
 
 ## Download behavior (if you're too lazy to read the code)
 - Existing projects are skipped when their revision has not changed.
@@ -41,7 +55,7 @@ This project accesses your existing BandLab login session through a local Firefo
 - Project data and mixdowns are stored locally.
 - The Firefox profile contains session information and should never be shared publicly.
 
-Never upload your `browser-profile/` directory, private project JSON files, or personal mixdowns to a public repository. It's generally fine to upload the generated overview.html though it could contain stuff like a mixdown download link or other private info, please check for yourself, just in case.
+Never upload your `output/browser-profile/` directory, private project JSON files, or personal mixdowns to a public repository. It's generally fine to upload the generated output/overview.html though it could contain stuff like a mixdown download link or other private info, please check for yourself, just in case.
 
 ## Limitations
 - The project depends on BandLab's current API implementation. Changes to BandLab's API may break functionality.

@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import ttk
 from urllib.parse import quote, urlparse
 
-from .common import (API, BREAK_EVERY, BREAK_MS, DEFAULT_COUNT, FOLDER, PAUSE_MS, SITE, iter_revisions,
+from .common import (API, BREAK_EVERY, BREAK_MS, DEFAULT_COUNT, OUTPUT, PAUSE_MS, SITE, iter_revisions,
                      load_revisions, read_json, safe_name, short_hash, timestamp, valid_id, write_json)
 from .overview import build_overview, local_mixdown, mixdown_info, mixdown_pending
 from .presets import iter_presets, preset_owner
@@ -133,7 +133,7 @@ class Collector:
                 continue
             name = preset.get("displayName") or preset.get("name") or "Unnamed preset"
             key = str(preset.get("id") or short_hash(preset["effects"]))
-            target = FOLDER / "presets" / "mine" / f"{safe_name(name)} [{short_hash(key)}].json"
+            target = OUTPUT / "presets" / "mine" / f"{safe_name(name)} [{short_hash(key)}].json"
             new = {**preset, "name": name}
             found += 1
             if read_json(target) != new:
@@ -149,7 +149,7 @@ class Collector:
             version = (rev.get("id"), timestamp(rev))
             if rev.get("canEdit") is False or not valid_id(song_id) or self.saved.get(song_id) == version:
                 continue
-            write_json(FOLDER / "projects" / f"{song_id}.json", rev)
+            write_json(OUTPUT / "projects" / f"{song_id}.json", rev)
             self.saved[song_id] = version
             self.dirty = True
             print("Saved:", rev["song"].get("name") or song_id)
@@ -191,7 +191,7 @@ class Session:
                 self.failed_audio.add(url)
                 print(f"Could not save audio for {rev['song'].get('name')}: {status}")
                 continue
-            target.parent.mkdir(exist_ok=True)
+            target.parent.mkdir(parents=True, exist_ok=True)
             part = target.parent / (target.name + ".part")
             part.write_bytes(body)
             os.replace(part, target)
@@ -288,7 +288,7 @@ class Session:
             seen.add(after)
 
     def download(self, user_id, limit, force):
-        state_file = FOLDER / "sync-state.json"
+        state_file = OUTPUT / "sync-state.json"
         try:
             state = json.loads(state_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -304,7 +304,7 @@ class Session:
                     continue
                 revision_id = (song.get("revision") or {}).get("id") or song.get("latestRevisionId")
                 stamp = revision_id or timestamp(song)
-                saved_file = FOLDER / "projects" / f"{song_id}.json"
+                saved_file = OUTPUT / "projects" / f"{song_id}.json"
                 if (not force and stamp and state.get(song_id) == stamp and saved_file.exists()
                         and not mixdown_pending(saved_file)):
                     unchanged += 1

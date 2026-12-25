@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
-from .common import FOLDER, MIXDOWN_HOST, esc, fmt, load_revisions, timestamp, to_db
+from .common import FOLDER, MIXDOWN_HOST, OUTPUT, esc, fmt, load_revisions, timestamp, to_db
 from .effects import track_html
 from .presets import collect_from_projects, presets_html
 
@@ -63,7 +63,7 @@ def mixdown_info(rev):
         suffix = ".m4a"
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", rev["song"].get("name") or "Untitled").strip(" .")[:80]
     tag = "[" + re.sub(r"[^A-Za-z0-9]", "", str(info.get("id") or ""))[:8] + "]"
-    return url, tag, FOLDER / "mixdowns" / f"{name or 'Untitled'} {tag}{suffix}"
+    return url, tag, OUTPUT / "mixdowns" / f"{name or 'Untitled'} {tag}{suffix}"
 
 
 def local_mixdown(rev):
@@ -138,6 +138,7 @@ def build_overview():
     rules = load_categories()
     page = render_page(COUNT=str(len(revisions)), PRESETS=presets_html(),
                        PROJECTS="".join(project_html(r, rules) for r in revisions))
-    target = FOLDER / "overview.html"
+    OUTPUT.mkdir(exist_ok=True)
+    target = OUTPUT / "overview.html"
     target.write_text(page, encoding="utf-8")
     return target

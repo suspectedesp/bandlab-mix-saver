@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My BandLab Mixes</title>
+<style>
+body{font:15px/1.45 system-ui,sans-serif;background:#141416;color:#eee;max-width:860px;margin:auto;padding:16px}
+input,select{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #444;background:#1f1f23;color:#eee;font:inherit}
+.filters{display:flex;flex-wrap:wrap;gap:8px}.filters>*{flex:1 1 140px;width:auto}
+.project{margin:12px 0;background:#1c1c20;border-radius:10px;padding:10px 14px}
+summary{cursor:pointer}.project>summary span{margin-left:10px}
+.track{border-left:5px solid;background:#242429;border-radius:6px;padding:8px 14px;margin:12px 0}
+h3{margin:4px 0 8px}.muted{color:#999;font-size:13px}a{color:#8ab4ff}
+.values,.params{display:flex;flex-wrap:wrap;gap:6px 18px}
+.values small{display:block;color:#999}
+ol{list-style:none;padding:0}li{border-top:1px solid #38383f;padding:8px 0}
+li.bypass{opacity:.5}
+code{color:#777;font-size:12px}
+em{font-style:normal;font-size:12px;background:#3a3a42;border-radius:4px;padding:1px 6px;margin-left:4px}
+em.warn{background:#6b2b2b}
+.params span{color:#aaa;font-size:13px}.params b{color:#eee}
+.eq{display:flex;gap:6px;margin:6px 0}
+.band{width:38px;text-align:center;font-size:12px}
+.band small{display:block;color:#999}
+.rail{position:relative;height:80px;background:linear-gradient(#0000 39px,#666 39px,#666 40px,#0000 40px),#1a1a1e;border-radius:4px}
+.rail i{position:absolute;left:12px;width:14px;background:#e4bf39;display:block}
+audio{width:100%}
+.autopitch{border-top:1px solid #38383f;padding:8px 0;margin-top:8px}
+table{border-collapse:collapse;font-size:13px}td,th{padding:3px 12px 3px 0;text-align:left}
+</style></head><body>
+<h1>My BandLab Mixes</h1>
+<input id="search" type="search" placeholder="Search projects and presets by name …">
+<p class="muted" id="count">@@COUNT@@ project(s)</p>
+@@PRESETS@@
+<h2>Projects</h2>
+<div class="filters">
+<input id="min" type="number" min="0" placeholder="BPM from" aria-label="Lowest BPM">
+<input id="max" type="number" min="0" placeholder="BPM to" aria-label="Highest BPM">
+<select id="key" aria-label="Key"><option value="">All keys</option></select>
+<select id="category" aria-label="Category"><option value="">All categories</option></select>
+</div>
+@@PROJECTS@@
+<script>
+var search = document.getElementById('search');
+var min = document.getElementById('min');
+var max = document.getElementById('max');
+var keys = document.getElementById('key');
+var category = document.getElementById('category');
+var songs = Array.from(document.querySelectorAll('.song'));
+function fill(select, values) {
+  Array.from(new Set(values.filter(Boolean))).sort().forEach(function (v) {
+    select.add(new Option(v, v));
+  });
+  select.hidden = select.options.length === 1;
+}
+fill(keys, songs.map(function (p) { return p.dataset.key; }));
+fill(category, songs.flatMap(function (p) { return JSON.parse(p.dataset.categories); }));
+function update() {
+  var q = search.value.toLowerCase();
+  var shown = 0;
+  document.querySelectorAll('.project').forEach(function (p) {
+    var ok = p.dataset.name.indexOf(q) !== -1;
+    if (p.classList.contains('song')) {
+      var bpm = p.dataset.bpm;
+      ok = ok && (min.value === '' || (bpm !== '' && Number(bpm) >= Number(min.value)))
+        && (max.value === '' || (bpm !== '' && Number(bpm) <= Number(max.value)))
+        && (!keys.value || p.dataset.key === keys.value)
+        && (!category.value || JSON.parse(p.dataset.categories).indexOf(category.value) !== -1);
+      if (ok) shown++;
+    }
+    p.hidden = !ok;
+  });
+  document.getElementById('count').textContent = shown === songs.length
+    ? songs.length + ' project(s)' : shown + ' of ' + songs.length + ' project(s)';
+}
+[search, min, max, keys, category].forEach(function (f) { f.addEventListener('input', update); });
+update();
+var all = document.querySelectorAll('.project');
+if (all.length === 1) all[0].open = true;
+</script></body></html>

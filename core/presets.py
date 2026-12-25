@@ -1,4 +1,4 @@
-from .common import FOLDER, esc, fmt, is_chain, read_json, safe_name, short_hash, write_json
+from .common import OUTPUT, esc, fmt, is_chain, read_json, safe_name, short_hash, write_json
 from .effects import effect_html
 
 
@@ -10,7 +10,7 @@ MASTERING_NAMES = {
 
 
 def remember(folder, name, key, entry, project):
-    target = FOLDER / "presets" / folder / f"{safe_name(name)} [{short_hash(key)}].json"
+    target = OUTPUT / "presets" / folder / f"{safe_name(name)} [{short_hash(key)}].json"
     old = read_json(target)
     used_in = sorted(set(old.get("usedIn") or []) | {project})
     new = {"name": name, **entry, "usedIn": used_in}
@@ -67,7 +67,7 @@ def presets_html():
     for folder, title in (("mine", "My BandLab presets"),
                           ("chains", "Effect chains from projects"),
                           ("mastering", "Mastering settings from projects")):
-        entries = [read_json(f) for f in sorted((FOLDER / "presets" / folder).glob("*.json"))]
+        entries = [read_json(f) for f in sorted((OUTPUT / "presets" / folder).glob("*.json"))]
         cards = "".join(preset_card(e) for e in entries if e)
         if cards:
             sections += f"<h2>{title}</h2>{cards}"
