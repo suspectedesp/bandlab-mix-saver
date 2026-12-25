@@ -7,6 +7,7 @@ The concept goal was to make it easy to save your project's mixdown and mix sett
 - Download your latest bandlab project mixes, either an amount, all projects or only the ones you are actively opening in the session.
 - Save available mixdowns aswell.
 - View all the individual track mix settings - including effect parameters, automation and bypass states - inside an automatically generated html. Also includes track volume/panning/sends/instrument info.
+- Saves your effect/master presets (if it doesn't you might have to click the effect button inside of the studio - sorry)
 
 ## Instalation
 After downloading or cloning the repository, pip install playwright and via playwright install firefox. You can use the install_req.bat file for that.

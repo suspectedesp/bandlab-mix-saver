@@ -6,8 +6,13 @@ Commands:
         python bandlab_mix_viewer.py --all       download all projects without asking
         python bandlab_mix_viewer.py --passive   only save projects you open
         python bandlab_mix_viewer.py --offline   only rebuild the overview from saved files
+Presets:
+        presets/mine       your BandLab presets: open "My Presets" in the Studio to save them
+        presets/chains     effect chains found in your saved projects
+        presets/mastering  mastering settings found in your saved projects
 """
 import argparse
+import hashlib
 import html
 import json
 import math
@@ -67,6 +72,13 @@ def simplify(name):
 
 AUTOPITCH_EFFECTS = {simplify(effect): (effect, category)
                      for category, effects in AUTOPITCH_CATEGORIES.items() for effect in effects}
+
+
+MASTERING_NAMES = {
+    "cdMaster": "Universal", "tapeMaster": "Tape", "naturalMastering": "Natural",
+    "punchMastering": "Punch", "enhanceClarity": "Clarity", "bassBoostMastering": "Fire",
+    "spatialMastering": "Spatial", "cinematicMastering": "Cinematic",
+}
 
 
 def esc(value):
@@ -314,6 +326,93 @@ def project_html(rev):
             f'{len(rev["tracks"])} tracks</span></summary><p>{line}</p>{player}{buses}{tracks}</details>')
 
 
+def safe_name(name):
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", str(name)).strip(" .")[:60] or "Untitled"
+
+
+def short_hash(content):
+    text = json.dumps(content, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:8]
+
+
+def read_json(file):
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def is_chain(effects):
+    return (isinstance(effects, list) and bool(effects)
+            and all(isinstance(fx, dict) and fx.get("slug") for fx in effects))
+
+
+def remember(folder, name, key, entry, project):
+    target = FOLDER / "presets" / folder / f"{safe_name(name)} [{short_hash(key)}].json"
+    old = read_json(target)
+    used_in = sorted(set(old.get("usedIn") or []) | {project})
+    new = {"name": name, **entry, "usedIn": used_in}
+    if new != old:
+        write_json(target, new)
+
+
+def collect_from_projects(revisions):
+    for rev in revisions:
+        project = rev["song"].get("name") or "Untitled"
+        for track in rev["tracks"]:
+            effects = track.get("effects")
+            if not is_chain(effects):
+                continue
+            preset = (track.get("effectsData") or {}).get("displayName")
+            if preset in (None, "", "None"):
+                preset = f"Custom chain ({track.get('name') or 'Track'})"
+            key = [[fx.get("slug"), bool(fx.get("bypass")), fx.get("params")] for fx in effects]
+            remember("chains", preset, key, {"effects": effects}, project)
+
+        mastering = rev.get("mastering")
+        if isinstance(mastering, str):
+            mastering = {"preset": mastering}
+        if isinstance(mastering, dict) and mastering.get("preset"):
+            settings = {k: v for k, v in mastering.items() if k != "id"}
+            label = MASTERING_NAMES.get(settings["preset"], settings["preset"])
+            remember("mastering", label, settings, {"settings": settings}, project)
+
+
+def preset_card(entry):
+    name = str(entry.get("name") or "Untitled")
+    used_in = entry.get("usedIn") or []
+    body = ""
+    if used_in:
+        body += f'<p class="muted">Used in: {esc(", ".join(used_in))}</p>'
+    if is_chain(entry.get("effects")):
+        body += "<ol>" + "".join(effect_html(i, f) for i, f in enumerate(entry["effects"], 1)) + "</ol>"
+        summary = f"{len(entry['effects'])} effect(s)"
+    else:
+        settings = entry.get("settings") or {}
+        body += '<div class="params">' + "".join(
+            f"<span>{esc(k)} <b>{esc(fmt(v))}</b></span>" for k, v in settings.items()) + "</div>"
+        intensity = settings.get("intensity")
+        summary = f"intensity {fmt(intensity)}" if intensity is not None else "mastering"
+        if settings.get("bypass"):
+            summary += " · off"
+    return (f'<details class="project" data-name="{esc(name.lower())}">'
+            f'<summary><strong>{esc(name)}</strong><span class="muted">{esc(summary)}</span>'
+            f'</summary>{body}</details>')
+
+
+def presets_html():
+    sections = ""
+    for folder, title in (("mine", "My BandLab presets"),
+                          ("chains", "Effect chains from projects"),
+                          ("mastering", "Mastering settings from projects")):
+        entries = [read_json(f) for f in sorted((FOLDER / "presets" / folder).glob("*.json"))]
+        cards = "".join(preset_card(e) for e in entries if e)
+        if cards:
+            sections += f"<h2>{title}</h2>{cards}"
+    return sections
+
+
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -343,8 +442,10 @@ audio{width:100%}
 table{border-collapse:collapse;font-size:13px}td,th{padding:3px 12px 3px 0;text-align:left}
 </style></head><body>
 <h1>My BandLab Mixes</h1>
-<input id="search" type="search" placeholder="Search projects …">
+<input id="search" type="search" placeholder="Search projects and presets …">
 <p class="muted">@@COUNT@@ project(s)</p>
+@@PRESETS@@
+<h2>Projects</h2>
 @@PROJECTS@@
 <script>
 document.getElementById('search').addEventListener('input', function () {
@@ -361,7 +462,9 @@ if (all.length === 1) all[0].open = true;
 
 def build_overview():
     revisions = load_revisions()
+    collect_from_projects(revisions)
     page = PAGE.replace("@@COUNT@@", str(len(revisions)))
+    page = page.replace("@@PRESETS@@", presets_html())
     page = page.replace("@@PROJECTS@@", "".join(project_html(r) for r in revisions))
     target = FOLDER / "overview.html"
     target.write_text(page, encoding="utf-8")
@@ -369,7 +472,7 @@ def build_overview():
 
 
 def write_json(target, data):
-    target.parent.mkdir(exist_ok=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_suffix(".tmp")
     temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     os.replace(temp, target)
@@ -385,6 +488,27 @@ def mixdown_pending(file):
 
 def valid_id(value):
     return bool(re.fullmatch(r"[A-Za-z0-9-]{1,64}", str(value or "")))
+
+
+def iter_presets(data):
+    if isinstance(data, list):
+        for entry in data:
+            yield from iter_presets(entry)
+    elif isinstance(data, dict):
+        if "tracks" in data:
+            return
+        if is_chain(data.get("effects")):
+            yield data
+        else:
+            for value in data.values():
+                yield from iter_presets(value)
+
+
+def preset_owner(preset):
+    for field in ("creator", "author", "user", "owner"):
+        if isinstance(preset.get(field), dict) and preset[field].get("id"):
+            return str(preset[field]["id"])
+    return str(preset.get("userId") or preset.get("creatorId") or preset.get("ownerId") or "")
 
 
 class Stopped(Exception):
@@ -477,6 +601,7 @@ class Collector:
         self.headers = None
         self.saved = {}
         self.dirty = False
+        self.user_id = None
 
     def on_request(self, request):
         if request.url.startswith(API + "/") and "authorization" in request.headers:
@@ -484,14 +609,42 @@ class Collector:
             self.headers = {k: v for k, v in request.headers.items() if k in wanted}
 
     def on_response(self, response):
-        path = urlparse(response.url).path
-        if (response.request.method != "GET" or response.status != 200
-                or not re.fullmatch(r"/api/v1\.3/revisions/[0-9a-fA-F-]{36}", path)):
+        url = urlparse(response.url)
+        path = url.path
+        if response.request.method != "GET" or response.status != 200:
+            return
+        if re.fullmatch(r"/api/v1\.3/revisions/[0-9a-fA-F-]{36}", path):
+            save, what = self.save, "project"
+        elif ((url.hostname or "").endswith("bandlab.com") and path.startswith("/api/")
+                and re.search("preset|effect", path, re.IGNORECASE) and "trending" not in path):
+            save, what = self.save_presets, "preset list"
+        else:
             return
         try:
-            self.save(response.json())
+            data = response.json()
+            found = save(data)
+            if what == "preset list":
+                print(f"Preset response {path}: {found} of your preset(s) in it")
         except Exception as error:
-            print("Could not read a project:", error)
+            print(f"Could not read a {what}:", error)
+
+    def save_presets(self, data):
+        found = 0
+        for preset in iter_presets(data):
+            owner = preset_owner(preset)
+            if self.user_id and owner and owner != self.user_id:
+                continue
+            name = preset.get("displayName") or preset.get("name") or "Unnamed preset"
+            key = str(preset.get("id") or short_hash(preset["effects"]))
+            target = FOLDER / "presets" / "mine" / f"{safe_name(name)} [{short_hash(key)}].json"
+            new = {**preset, "name": name}
+            found += 1
+            if read_json(target) != new:
+                for old in target.parent.glob(f"*[[]{short_hash(key)}].json"):
+                    old.unlink()
+                write_json(target, new)
+                self.dirty = True
+        return found
 
     def save(self, data):
         for rev in iter_revisions(data):
@@ -680,6 +833,7 @@ def watch(session, args):
     first = context.pages[0] if context.pages else context.new_page()
     first.goto(SITE, wait_until="domcontentloaded")
     me = session.wait_for_login()
+    collector.user_id = str(me["id"])
 
     if args.passive:
         limit, force = 0, False
