@@ -4,6 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
+from .backup import backup_html
 from .common import FOLDER, MIXDOWN_HOST, OUTPUT, esc, fmt, load_revisions, timestamp, to_db
 from .effects import track_html
 from .loudness import SILENCE, loudness_text, measure_all
@@ -160,7 +161,8 @@ def build_overview(progress=None):
     loudness = measure_all([a for a in audio if a], progress)
     projects = "".join(project_html(r, rules, a, loudness.get(a.name) if a else None)
                        for r, a in zip(revisions, audio))
-    page = render_page(COUNT=str(len(revisions)), PRESETS=presets_html(), PROJECTS=projects)
+    backup = backup_html(revisions, audio, [bool(mixdown_info(r)) for r in revisions])
+    page = render_page(COUNT=str(len(revisions)), PRESETS=presets_html(), PROJECTS=projects, BACKUP=backup)
     OUTPUT.mkdir(exist_ok=True)
     target = OUTPUT / "overview.html"
     target.write_text(page, encoding="utf-8")

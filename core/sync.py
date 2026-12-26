@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import ttk
 from urllib.parse import quote, urlparse
 
+from .backup import latest_revision_id, save_song_list
 from .common import (API, BREAK_EVERY, BREAK_MS, DEFAULT_COUNT, OUTPUT, PAUSE_MS, SITE, iter_revisions,
                      load_revisions, read_json, safe_name, short_hash, timestamp, valid_id, write_json)
 from .overview import build_overview, local_mixdown, mixdown_info, mixdown_pending
@@ -297,16 +298,18 @@ class Session:
             state = json.loads(state_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             state = {}
-        downloaded, unchanged = 0, 0
+        downloaded, unchanged, audio = 0, 0, 0
         self.popup.progress()
         self.popup.text.set("Reading your project list …")
         try:
-            songs = self.list_songs(user_id)[:limit]
+            songs = self.list_songs(user_id)
+            save_song_list(songs)
+            songs = songs[:limit]
             for number, song in enumerate(songs, 1):
                 song_id = str(song.get("id") or "")
                 if not valid_id(song_id):
                     continue
-                revision_id = (song.get("revision") or {}).get("id") or song.get("latestRevisionId")
+                revision_id = latest_revision_id(song)
                 stamp = revision_id or timestamp(song)
                 saved_file = OUTPUT / "projects" / f"{song_id}.json"
                 if (not force and stamp and state.get(song_id) == stamp and saved_file.exists()
@@ -327,5 +330,7 @@ class Session:
             message = f"Done: {downloaded} downloaded, {unchanged} unchanged and skipped, {audio} mixdown(s) saved."
         except Stopped as reason:
             message = f"{reason}\n{downloaded} downloaded. Run again later to continue."
+        if not audio:  # save_mixdowns rebuilds only after saving audio; keep the backup check current
+            build_overview(self.show_progress)
         print(message)
         self.popup.finished(message)
