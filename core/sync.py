@@ -198,8 +198,12 @@ class Session:
             saved += 1
             print("Saved audio:", target.name)
         if saved:
-            build_overview()
+            build_overview(self.show_progress)
         return saved
+
+    def show_progress(self, message):
+        self.popup.text.set(message)
+        self.popup.pump()
 
     def wait_turn(self, stoppable):
         self.requests += 1

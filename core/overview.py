@@ -6,6 +6,7 @@ from urllib.parse import quote, urlparse
 
 from .common import FOLDER, MIXDOWN_HOST, OUTPUT, esc, fmt, load_revisions, timestamp, to_db
 from .effects import track_html
+from .loudness import loudness_text, measure_all
 from .presets import collect_from_projects, presets_html
 
 
@@ -99,11 +100,12 @@ def project_info(rev):
     return info
 
 
-def project_html(rev, rules):
+def project_html(rev, rules, audio, lufs):
     name = rev["song"].get("name") or "Untitled"
     metronome = rev.get("metronome") or {}
-    line = " · ".join(esc(i) for i in project_info(rev))
-    audio = local_mixdown(rev)
+    loudness = "not available" if lufs is None else loudness_text(lufs)
+    line = " · ".join(esc(i) for i in project_info(rev) + [f"Loudness: {loudness}"])
+    short_loudness = "" if lufs is None else f" · {loudness}"
     player = ""
     if audio:
         player = f'<audio controls preload="none" src="mixdowns/{quote(audio.name)}"></audio>'
@@ -122,7 +124,8 @@ def project_html(rev, rules):
             f'data-categories="{esc(json.dumps(categories))}">'
             f'<summary><strong>{esc(name)}</strong><span class="muted">'
             f'{esc(metronome.get("bpm", "?"))} BPM · {esc(rev.get("key") or "?")} · '
-            f'{len(rev["tracks"])} tracks</span>{tags}</summary><p>{line}</p>{player}{buses}{tracks}</details>')
+            f'{len(rev["tracks"])} tracks{esc(short_loudness)}</span>{tags}</summary>'
+            f'<p>{line}</p>{player}{buses}{tracks}</details>')
 
 
 def render_page(**parts):
@@ -132,12 +135,15 @@ def render_page(**parts):
     return page
 
 
-def build_overview():
+def build_overview(progress=None):
     revisions = load_revisions()
     collect_from_projects(revisions)
     rules = load_categories()
-    page = render_page(COUNT=str(len(revisions)), PRESETS=presets_html(),
-                       PROJECTS="".join(project_html(r, rules) for r in revisions))
+    audio = [local_mixdown(r) for r in revisions]
+    loudness = measure_all([a for a in audio if a], progress)
+    projects = "".join(project_html(r, rules, a, loudness.get(a.name) if a else None)
+                       for r, a in zip(revisions, audio))
+    page = render_page(COUNT=str(len(revisions)), PRESETS=presets_html(), PROJECTS=projects)
     OUTPUT.mkdir(exist_ok=True)
     target = OUTPUT / "overview.html"
     target.write_text(page, encoding="utf-8")

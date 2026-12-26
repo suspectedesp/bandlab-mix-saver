@@ -6,11 +6,14 @@ The concept goal was to make it easy to save your project's mixdown and mix sett
 ## Features
 - Download your latest bandlab project mixes, either an amount, all projects or only the ones you are actively opening in the session.
 - Save available mixdowns aswell.
+- Shows the integrated loudness (LUFS) of each downloaded mixdown.
 - View all the individual track mix settings - including effect parameters, automation and bypass states - inside an automatically generated html. Also includes track volume/panning/sends/instrument info.
 - Saves your effect/master presets (if it doesn't you might have to click the effect button inside of the studio - sorry)
 
 ## Instalation
-After downloading or cloning the repository, pip install playwright and via playwright install firefox. You can use the install_req.bat file for that.
+After downloading or cloning the repository, run `pip install playwright`, `playwright install firefox` and `pip install imageio-ffmpeg`. On Windows you can use the install_req.bat file for that.
+
+`imageio-ffmpeg` includes FFmpeg, which measures the loudness. Without it everything else still works.
 
 Make sure to already have python 3.9 or newer & firefox installed.
 
@@ -30,6 +33,7 @@ Everything the tool creates is stored in `output/`:
 - `output/overview.html` | The overview. Keep it next to `mixdowns/` so the audio players work.
 - `output/projects/` | Saved project data.
 - `output/mixdowns/` | Downloaded audio.
+- `output/loudness.json` | Measured loudness, so each mixdown is only analyzed once.
 - `output/presets/` | Your presets, effect chains and mastering settings.
 - `output/sync-state.json` | Remembers what was already downloaded.
 - `output/browser-profile/` | Your private Firefox login session.
@@ -60,6 +64,7 @@ Never upload your `output/browser-profile/` directory, private project JSON file
 ## Limitations
 - The project depends on BandLab's current API implementation. Changes to BandLab's API may break functionality.
 - Not every project revision necessarily has an available mixdown.
+- Loudness is measured on the downloaded mixdown file, so it describes that file and not necessarily your latest mix.
 - The overview displays the information available in the saved project data. It does not recreate the original BandLab mixing environment.
 - This project does not upload, edit, or modify your original BandLab projects.
 
