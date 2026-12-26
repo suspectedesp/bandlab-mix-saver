@@ -6,7 +6,7 @@ from urllib.parse import quote, urlparse
 
 from .common import FOLDER, MIXDOWN_HOST, OUTPUT, esc, fmt, load_revisions, timestamp, to_db
 from .effects import track_html
-from .loudness import loudness_text, measure_all
+from .loudness import SILENCE, loudness_text, measure_all
 from .presets import collect_from_projects, presets_html
 
 
@@ -100,12 +100,29 @@ def project_info(rev):
     return info
 
 
-def project_html(rev, rules, audio, lufs):
+def peak_html(peak):
+    """True peak of a mixdown, highlighted when it is close to or above 0 dBTP."""
+    if peak is None or peak <= SILENCE:
+        return ""
+    text = f"{peak:.1f} dBTP"
+    if peak >= 0:
+        return f'<em class="clip">{text} · clipping risk</em>'
+    if peak > -1:
+        return f'<em class="near">{text} · near clipping</em>'
+    return text
+
+
+def project_html(rev, rules, audio, measured):
     name = rev["song"].get("name") or "Untitled"
     metronome = rev.get("metronome") or {}
+    lufs, peak = measured or (None, None)
     loudness = "not available" if lufs is None else loudness_text(lufs)
+    true_peak = peak_html(peak)
     line = " · ".join(esc(i) for i in project_info(rev) + [f"Loudness: {loudness}"])
     short_loudness = "" if lufs is None else f" · {loudness}"
+    if true_peak:
+        line += f" · True peak: {true_peak}"
+        short_loudness += f" · {true_peak}"
     player = ""
     if audio:
         player = f'<audio controls preload="none" src="mixdowns/{quote(audio.name)}"></audio>'
@@ -124,7 +141,7 @@ def project_html(rev, rules, audio, lufs):
             f'data-categories="{esc(json.dumps(categories))}">'
             f'<summary><strong>{esc(name)}</strong><span class="muted">'
             f'{esc(metronome.get("bpm", "?"))} BPM · {esc(rev.get("key") or "?")} · '
-            f'{len(rev["tracks"])} tracks{esc(short_loudness)}</span>{tags}</summary>'
+            f'{len(rev["tracks"])} tracks{short_loudness}</span>{tags}</summary>'
             f'<p>{line}</p>{player}{buses}{tracks}</details>')
 
 
