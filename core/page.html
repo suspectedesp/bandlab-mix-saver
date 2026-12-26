@@ -29,11 +29,22 @@ audio{width:100%}
 .backup ul{padding-left:18px}.backup li{overflow-wrap:anywhere}
 .autopitch{border-top:1px solid #38383f;padding:8px 0;margin-top:8px}
 table{border-collapse:collapse;font-size:13px}td,th{padding:3px 12px 3px 0;text-align:left}
+.stats{margin:12px 0;background:#1c1c20;border-radius:10px;padding:10px 14px}
+.stats h3{margin-top:18px}
+.bar{display:grid;grid-template-columns:minmax(90px,170px) 1fr 3em;gap:8px;align-items:center;margin:4px 0;font-size:13px}
+.bar span{overflow-wrap:anywhere}.bar i{display:block;height:12px;background:#e4bf39;border-radius:0 4px 4px 0}
+.bar b{text-align:right}
+.chart{display:flex;gap:8px;margin-top:8px}
+.axis{display:flex;flex-direction:column;justify-content:space-between;text-align:right;min-width:3em;font-size:12px;color:#999;margin:-8px 0}
+.plot{position:relative;flex:1;height:180px;margin-right:6px;border-top:1px solid #38383f;border-bottom:1px solid #38383f;background:linear-gradient(#0000 89px,#38383f 89px,#38383f 90px,#0000 90px)}
+.plot i{position:absolute;width:9px;height:9px;margin:-6.5px 0 0 -6.5px;border:2px solid #1c1c20;border-radius:50%;background:#e4bf39}
+.dates{display:flex;justify-content:space-between;margin:4px 0 8px calc(3em + 8px);font-size:12px;color:#999}
 </style></head><body>
 <h1>My BandLab Mixes</h1>
 <input id="search" type="search" placeholder="Search projects and presets by name …">
 <p class="muted" id="count">@@COUNT@@ project(s)</p>
 @@BACKUP@@
+@@STATS@@
 @@PRESETS@@
 <h2>Projects</h2>
 <div class="filters">

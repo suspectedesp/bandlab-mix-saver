@@ -6,14 +6,16 @@ The concept goal was to make it easy to save your project's mixdown and mix sett
 ## Features
 - Download your latest bandlab project mixes, either an amount, all projects or only the ones you are actively opening in the session.
 - Save available mixdowns aswell.
-- Shows the integrated loudness (LUFS) of each downloaded mixdown.
+- Shows the integrated loudness (LUFS) and true peak (dBTP) of each downloaded mixdown. Peaks above -1 dBTP are marked "near clipping", 0 dBTP or higher "clipping risk".
+- Backup check: lists projects that are not downloaded or outdated, missing or empty mixdowns, unreadable JSON files and leftover `.part`/`.tmp` files, so you know whether your local copy is complete.
+- Statistics: your most used keys, BPM and effects, and the loudness of your mixdowns over time.
 - View all the individual track mix settings - including effect parameters, automation and bypass states - inside an automatically generated html. Also includes track volume/panning/sends/instrument info.
 - Saves your effect/master presets (if it doesn't you might have to click the effect button inside of the studio - sorry)
 
 ## Instalation
 After downloading or cloning the repository, run `pip install playwright`, `playwright install firefox` and `pip install imageio-ffmpeg`. On Windows you can use the install_req.bat file for that.
 
-`imageio-ffmpeg` includes FFmpeg, which measures the loudness. Without it everything else still works.
+`imageio-ffmpeg` includes FFmpeg, which measures the loudness and true peak. Without it everything else still works.
 
 Make sure to already have python 3.9 or newer & firefox installed.
 
@@ -33,9 +35,10 @@ Everything the tool creates is stored in `output/`:
 - `output/overview.html` | The overview. Keep it next to `mixdowns/` so the audio players work.
 - `output/projects/` | Saved project data.
 - `output/mixdowns/` | Downloaded audio.
-- `output/loudness.json` | Measured loudness, so each mixdown is only analyzed once.
+- `output/loudness.json` | Measured loudness and true peak, so only new or changed mixdowns are analyzed.
 - `output/presets/` | Your presets, effect chains and mastering settings.
 - `output/sync-state.json` | Remembers what was already downloaded.
+- `output/song-list.json` | Your BandLab project list, used by the backup check.
 - `output/browser-profile/` | Your private Firefox login session.
 
 If you used an older version, these files are moved into `output/` automatically on the next start. Nothing is overwritten. Close the tool's Firefox window first.
@@ -65,6 +68,8 @@ Never upload your `output/browser-profile/` directory, private project JSON file
 - The project depends on BandLab's current API implementation. Changes to BandLab's API may break functionality.
 - Not every project revision necessarily has an available mixdown.
 - Loudness is measured on the downloaded mixdown file, so it describes that file and not necessarily your latest mix.
+- The backup check only looks at local files and the saved project list, so projects created or changed on BandLab since that list was saved are not noticed.
+- The date used in the loudness statistics is when a project was last saved, not when it was created.
 - The overview displays the information available in the saved project data. It does not recreate the original BandLab mixing environment.
 - This project does not upload, edit, or modify your original BandLab projects.
 

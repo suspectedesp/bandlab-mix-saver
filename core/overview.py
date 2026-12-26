@@ -9,6 +9,7 @@ from .common import FOLDER, MIXDOWN_HOST, OUTPUT, esc, fmt, load_revisions, time
 from .effects import track_html
 from .loudness import SILENCE, loudness_text, measure_all
 from .presets import collect_from_projects, presets_html
+from .stats import stats_html
 
 
 # A category is a list of words to find in the project name, or a rule with any of
@@ -86,6 +87,13 @@ def mixdown_pending(file):
     return bool(info) and info.get("status") != "Ready"
 
 
+def saved_time(rev):
+    try:
+        return datetime.fromisoformat(timestamp(rev).replace("Z", "+00:00")).astimezone()
+    except ValueError:
+        return None
+
+
 def project_info(rev):
     metronome = rev.get("metronome") or {}
     mastering = rev.get("mastering")
@@ -93,11 +101,9 @@ def project_info(rev):
         mastering = mastering.get("preset")
     info = [f"{metronome.get('bpm', '?')} BPM", rev.get("key") or "Key ?",
             f"Master {to_db(rev.get('volume'))}", f"Mastering: {mastering or 'none'}"]
-    try:
-        saved = datetime.fromisoformat(timestamp(rev).replace("Z", "+00:00")).astimezone()
+    saved = saved_time(rev)
+    if saved:
         info.append(f"Saved {saved:%Y-%m-%d %H:%M}")
-    except ValueError:
-        pass
     return info
 
 
@@ -159,10 +165,13 @@ def build_overview(progress=None):
     rules = load_categories()
     audio = [local_mixdown(r) for r in revisions]
     loudness = measure_all([a for a in audio if a], progress)
-    projects = "".join(project_html(r, rules, a, loudness.get(a.name) if a else None)
-                       for r, a in zip(revisions, audio))
+    measured = [loudness.get(a.name) if a else None for a in audio]
+    projects = "".join(project_html(r, rules, a, m)
+                       for r, a, m in zip(revisions, audio, measured))
+    stats = stats_html(revisions, measured, [saved_time(r) for r in revisions])
     backup = backup_html(revisions, audio, [bool(mixdown_info(r)) for r in revisions])
-    page = render_page(COUNT=str(len(revisions)), PRESETS=presets_html(), PROJECTS=projects, BACKUP=backup)
+    page = render_page(COUNT=str(len(revisions)), PRESETS=presets_html(), PROJECTS=projects, BACKUP=backup,
+                       STATS=stats)
     OUTPUT.mkdir(exist_ok=True)
     target = OUTPUT / "overview.html"
     target.write_text(page, encoding="utf-8")
